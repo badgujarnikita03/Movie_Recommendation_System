@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Movie Recommendation System</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
+
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Poppins',sans-serif;}
+
+body{
+background:linear-gradient(135deg,#0f2027,#203a43,#2c5364);
+color:white;text-align:center;padding:40px;
+}
+
+.nav{
+position:fixed;
+top:0;left:0;width:100%;
+padding:15px 50px;
+display:flex;
+justify-content:space-between;
+background:rgba(0,0,0,.4);
+}
+
+.nav a{color:white;text-decoration:none;margin-left:15px;}
+
+.container{margin-top:90px;}
+
+input{
+padding:12px;
+width:320px;
+border-radius:8px;
+border:none;
+}
+
+#suggestions{
+background:#111;
+width:320px;
+margin:auto;
+border-radius:8px;
+position:absolute;
+left:50%;
+transform:translateX(-50%);
+z-index:100;
+}
+
+#suggestions div{
+padding:8px;
+cursor:pointer;
+}
+#suggestions div:hover{background:#333;}
+
+button{
+padding:10px 18px;
+border-radius:8px;
+border:none;
+background:#ff416c;
+color:white;
+cursor:pointer;
+}
+
+.results{
+display:grid;
+grid-template-columns:repeat(auto-fill,minmax(220px,1fr));
+gap:20px;
+max-width:1200px;
+margin:auto;
+}
+
+.card{
+background:rgba(255,255,255,0.08);
+padding:15px;
+border-radius:15px;
+height:580px;
+}
+
+.poster{
+width:100%;
+height:300px;
+object-fit:cover;
+border-radius:10px;
+cursor:pointer;
+}
+
+/* ❤️ Heart */
+
+.favBtn{
+background:none;
+border:none;
+font-size:26px;
+cursor:pointer;
+color:white;
+transition:.2s;
+}
+
+.favBtn.liked{
+color:#ff2f2f;
+transform:scale(1.2);
+}
+
+/* 🎬 Modal */
+
+#trailerModal{
+display:none;
+position:fixed;
+top:0;left:0;
+width:100%;height:100%;
+background:rgba(0,0,0,.9);
+justify-content:center;
+align-items:center;
+}
+
+/* 🔔 Toast message */
+
+#toast{
+position:fixed;
+bottom:30px;
+right:30px;
+padding:14px 22px;
+border-radius:12px;
+font-size:15px;
+opacity:0;
+transition:.4s;
+pointer-events:none;
+}
+
+#toast.show{opacity:1;transform:translateY(-10px)}
+.success{background:#00c853;}
+.error{background:#ff3d00;}
+
+.notfound{
+margin-top:40px;
+font-size:22px;
+color:#ff8080;
+}
+</style>
+</head>
+
+<body>
+
+<div class="nav">
+<h2>🎬 Movie AI</h2>
+<div>
+<a href="/favorites">❤️ Favorites</a>
+<a href="/logout">🚪 Logout</a>
+</div>
+</div>
+
+<div class="container">
+
+<h1>Movie Recommendation System</h1>
+
+<form method="POST" autocomplete="off">
+<input type="text" name="movie" id="movieInput" placeholder="Enter movie name..." required>
+<div id="suggestions"></div>
+<button type="submit">Recommend</button>
+</form>
+
+{% if selected_movie %}
+<h3>You Selected: {{ selected_movie }}</h3>
+{% endif %}
+
+{% if recommendations and recommendations|length > 0 %}
+<div class="results">
+
+{% for movie in recommendations %}
+<div class="card">
+
+<img src="{{ movie.poster }}" class="poster"
+onclick="openTrailer('{{ movie.trailer }}')">
+
+<h3>{{ movie.title }}</h3>
+<p>🎭 {{ movie.genres }}</p>
+<p>🎬 {{ movie.director }}</p>
+<p>📊 {{ movie.score }}%</p>
+
+<button onclick="openTrailer('{{ movie.trailer }}')">▶ Watch Trailer</button>
+
+<button class="favBtn" onclick="toggleFav(
+'{{ movie.title }}',
+'{{ movie.poster }}',
+'{{ movie.genres }}',
+this
+)">🤍</button>
+
+</div>
+{% endfor %}
+
+</div>
+
+{% elif selected_movie %}
+<div class="notfound">
+Oops! Movie not found 🎬<br>
+Try another one!
+</div>
+{% endif %}
+
+</div>
+
+<!-- 🎬 Trailer Modal -->
+
+<div id="trailerModal">
+<div style="width:80%;max-width:750px;">
+<span onclick="closeTrailer()" style="font-size:30px;cursor:pointer;">✖</span>
+<iframe id="trailerFrame" width="100%" height="420" frameborder="0" allowfullscreen></iframe>
+</div>
+</div>
+
+<!-- 🔔 Toast -->
+<div id="toast"></div>
+
+<script>
+function openTrailer(url){
+if(!url) return;
+document.getElementById("trailerModal").style.display="flex";
+document.getElementById("trailerFrame").src = url + "?autoplay=1&mute=1";
+}
+
+function closeTrailer(){
+document.getElementById("trailerModal").style.display="none";
+document.getElementById("trailerFrame").src="";
+}
+
+/* ❤️ Like + banner */
+
+function toggleFav(title,poster,genres,btn){
+
+if(btn.classList.contains("liked")) return;
+
+fetch("/add_favorite",{
+method:"POST",
+headers:{"Content-Type":"application/json"},
+body:JSON.stringify({title,poster,genres})
+})
+.then(()=>{
+btn.classList.add("liked");
+btn.innerHTML="❤️";
+showToast("Added to favorites ❤️","success");
+});
+}
+
+function showToast(msg,type){
+let t=document.getElementById("toast");
+t.innerText=msg;
+t.className=`show ${type}`;
+setTimeout(()=>{t.className="";},2200);
+}
+
+/* 🔍 Auto suggest */
+
+const input=document.getElementById("movieInput");
+const box=document.getElementById("suggestions");
+
+input.addEventListener("keyup",()=>{
+
+let q=input.value;
+
+if(q.length<2){
+box.innerHTML="";
+return;
+}
+
+fetch(`/suggest?q=${q}`)
+.then(res=>res.json())
+.then(data=>{
+box.innerHTML="";
+data.results.forEach(m=>{
+let div=document.createElement("div");
+div.innerText=m;
+div.onclick=()=>{
+input.value=m;
+box.innerHTML="";
+};
+box.appendChild(div);
+});
+});
+});
+</script>
+
+</body>
+</html>
